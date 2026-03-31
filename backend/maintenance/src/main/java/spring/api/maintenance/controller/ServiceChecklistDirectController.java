@@ -39,10 +39,10 @@ public class ServiceChecklistDirectController {
                     request.getIsCompleted() != null ? request.getIsCompleted() : false,
                     request.getNotes(),
                     request.getCompletedBy());
-            System.out.println("✅ Checklist created with ID: " + checklist.getChecklistId());
+            System.out.println("Checklist được tạo với ID: " + checklist.getChecklistId());
             return ResponseEntity.status(HttpStatus.CREATED).body(checklist);
         } catch (Exception e) {
-            System.err.println("❌ Error creating checklist: " + e.getMessage());
+            System.err.println("Lỗi khi tạo Checklist: " + e.getMessage());
             e.printStackTrace();
             return ResponseEntity.status(HttpStatus.BAD_REQUEST)
                     .body("Error creating service checklist: " + e.getMessage());

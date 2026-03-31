@@ -23,6 +23,24 @@ public class VehicleController {
 
     private final VehicleRepository vehicleRepository;
     private final CustomerRepository customerRepository;
+    
+    private boolean isElectricVehicle(String brand, String model, Double batteryCapacityKwh) {
+        if (batteryCapacityKwh != null && batteryCapacityKwh > 0) {
+            return true;
+        }
+        if (brand == null || model == null) {
+            return false;
+        }
+        String brandLower = brand.toLowerCase();
+        String modelLower = model.toLowerCase();
+        String[] evKeywords = {"ev", "electric", "tesla", "ioniq", "leaf", "id.", "e-tron", "eq", "i3", "i4", "i8", "zoe", "bolt", "volt"};
+        for (String keyword : evKeywords) {
+            if (brandLower.contains(keyword) || modelLower.contains(keyword)) {
+                return true;
+            }
+        }
+        return false;
+    }
 
     @GetMapping
     public ResponseEntity<List<Vehicle>> getAllVehicles(Authentication authentication) {
@@ -85,6 +103,24 @@ public class VehicleController {
         vehicle.setOdometerKm(dto.odometerKm());
         vehicle.setLastServiceDate(dto.lastServiceDate());
         vehicle.setLastServiceKm(dto.lastServiceKm());
+        
+        // Set maintenance intervals: use provided values or auto-detect based on vehicle type
+        if (dto.maintenanceIntervalKm() != null) {
+            vehicle.setMaintenanceIntervalKm(dto.maintenanceIntervalKm());
+        } else {
+            // Auto-detect: EV (15000 km) or Standard (10000 km)
+            boolean isEV = isElectricVehicle(dto.brand(), dto.model(), dto.batteryCapacityKwh());
+            vehicle.setMaintenanceIntervalKm(isEV ? 15000 : 10000);
+        }
+        
+        if (dto.maintenanceIntervalMonths() != null) {
+            vehicle.setMaintenanceIntervalMonths(dto.maintenanceIntervalMonths());
+        } else {
+            vehicle.setMaintenanceIntervalMonths(6); // Default: 6 months
+        }
+        
+        vehicle.setNextServiceDueKm(dto.nextServiceDueKm());
+        vehicle.setNextServiceDueDate(dto.nextServiceDueDate());
         vehicle.setCreatedAt(LocalDateTime.now());
         vehicle.setUpdatedAt(LocalDateTime.now());
         
@@ -109,6 +145,18 @@ public class VehicleController {
         vehicle.setOdometerKm(dto.odometerKm());
         vehicle.setLastServiceDate(dto.lastServiceDate());
         vehicle.setLastServiceKm(dto.lastServiceKm());
+        if (dto.maintenanceIntervalKm() != null) {
+            vehicle.setMaintenanceIntervalKm(dto.maintenanceIntervalKm());
+        }
+        if (dto.maintenanceIntervalMonths() != null) {
+            vehicle.setMaintenanceIntervalMonths(dto.maintenanceIntervalMonths());
+        }
+        if (dto.nextServiceDueKm() != null) {
+            vehicle.setNextServiceDueKm(dto.nextServiceDueKm());
+        }
+        if (dto.nextServiceDueDate() != null) {
+            vehicle.setNextServiceDueDate(dto.nextServiceDueDate());
+        }
         vehicle.setUpdatedAt(LocalDateTime.now());
         
         Vehicle saved = vehicleRepository.save(vehicle);

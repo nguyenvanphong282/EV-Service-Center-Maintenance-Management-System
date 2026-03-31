@@ -24,12 +24,9 @@ public class TechnicianController {
     public ResponseEntity<?> getAllTechnicians() {
         try {
             // Gọi Staff Service để lấy danh sách technicians
-            // Staff Service trong Docker network: staffservice (hoặc localhost:8083 nếu
-            // chạy local)
             String staffServiceUrl = System.getenv("STAFF_SERVICE_URL");
             if (staffServiceUrl == null || staffServiceUrl.isEmpty()) {
-                // Trong Docker network, sử dụng tên service; localhost nếu chạy local
-                // Kiểm tra xem có đang chạy trong Docker không (qua biến môi trường)
+                // kiểm tra docker có chạy chưa
                 String dockerEnv = System.getenv("SPRING_PROFILES_ACTIVE");
                 if (dockerEnv != null && dockerEnv.equals("docker")) {
                     // Docker network: sử dụng tên service
@@ -68,11 +65,10 @@ public class TechnicianController {
     @GetMapping("/{technicianId}")
     public ResponseEntity<?> getTechnicianById(@PathVariable Integer technicianId) {
         try {
-            // Staff Service trong Docker network: staffservice (hoặc localhost:8083 nếu
-            // chạy local)
+            // Staff Service trong Docker network: staffservice
             String staffServiceUrl = System.getenv("STAFF_SERVICE_URL");
             if (staffServiceUrl == null || staffServiceUrl.isEmpty()) {
-                // Kiểm tra xem có đang chạy trong Docker không
+                // Kiểm tra docker chạy chưa
                 String dockerEnv = System.getenv("SPRING_PROFILES_ACTIVE");
                 if (dockerEnv != null && dockerEnv.equals("docker")) {
                     // Docker network: sử dụng tên service

@@ -21,6 +21,10 @@ public record VehicleDto(
     Double batteryCapacityKwh,
     Integer odometerKm,
     LocalDate lastServiceDate,
-    Integer lastServiceKm
+    Integer lastServiceKm,
+    Integer maintenanceIntervalKm,
+    Integer maintenanceIntervalMonths,
+    Double nextServiceDueKm,
+    LocalDate nextServiceDueDate
 ) {}
 

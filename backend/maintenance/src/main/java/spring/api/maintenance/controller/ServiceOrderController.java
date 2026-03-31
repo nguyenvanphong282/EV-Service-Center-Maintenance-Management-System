@@ -14,7 +14,6 @@ import java.util.Map;
 @RestController
 @RequestMapping("/service-orders")
 // CORS is handled by API Gateway
-// Note: Gateway strips /api/maintenance, so /api/maintenance/service-orders becomes /service-orders
 public class ServiceOrderController {
 
     @Autowired

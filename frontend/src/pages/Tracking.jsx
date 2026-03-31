@@ -318,16 +318,16 @@ function Tracking() {
   const reminders = useMemo(() => {
     if (!vehicles.length) return []
     
-    // Configuration constants
-    const SIX_MONTHS_MS = 1000 * 60 * 60 * 24 * 30 * 6 // 6 months
+    // Configuration constants - Warning thresholds (still hardcoded, can be moved to config later)
     const DUE_SOON_MS = 1000 * 60 * 60 * 24 * 30 // 1 month warning
     const DUE_VERY_SOON_MS = 1000 * 60 * 60 * 24 * 7 // 1 week warning
-    
-    // KM intervals - EV typically needs less frequent maintenance
-    const KM_INTERVAL_STANDARD = 10000 // Standard vehicle: 10,000 km
-    const KM_INTERVAL_EV = 15000 // EV: 15,000 km (less maintenance needed)
     const KM_WARNING_THRESHOLD = 0.9 // Warn at 90% of interval
     const KM_OVERDUE_THRESHOLD = 1.0 // Overdue at 100% of interval
+    
+    // Default values (fallback if not in database)
+    const DEFAULT_KM_INTERVAL_STANDARD = 10000
+    const DEFAULT_KM_INTERVAL_EV = 15000
+    const DEFAULT_MONTHS_INTERVAL = 6
 
     const now = Date.now()
 
@@ -407,8 +407,14 @@ function Tracking() {
         })
       }
       
-      // Determine KM interval based on vehicle type
-      const KM_INTERVAL = isEV ? KM_INTERVAL_EV : KM_INTERVAL_STANDARD
+      // Get maintenance intervals from vehicle data (from database) or use defaults
+      const vehicleKmInterval = vehicle.maintenanceIntervalKm || 
+        (isEV ? DEFAULT_KM_INTERVAL_EV : DEFAULT_KM_INTERVAL_STANDARD)
+      const vehicleMonthsInterval = vehicle.maintenanceIntervalMonths || DEFAULT_MONTHS_INTERVAL
+      
+      const KM_INTERVAL = vehicleKmInterval
+      const MONTHS_INTERVAL = vehicleMonthsInterval
+      const SIX_MONTHS_MS = 1000 * 60 * 60 * 24 * 30 * MONTHS_INTERVAL
       const KM_WARNING = KM_INTERVAL * KM_WARNING_THRESHOLD
       
       // Base urgency score (0-100)

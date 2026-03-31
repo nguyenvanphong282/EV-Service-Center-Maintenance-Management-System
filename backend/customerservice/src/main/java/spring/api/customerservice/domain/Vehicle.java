@@ -44,6 +44,19 @@ public class Vehicle {
     @Column(name = "last_service_km")
     private Integer lastServiceKm;
 
+    @Column(name = "maintenance_interval_km")
+    private Integer maintenanceIntervalKm;
+
+    @Column(name = "maintenance_interval_months")
+    private Integer maintenanceIntervalMonths;
+
+    @Column(name = "next_service_due_km")
+    private Double nextServiceDueKm;
+
+    @Column(name = "next_service_due_date")
+    @JsonFormat(pattern = "yyyy-MM-dd")
+    private LocalDate nextServiceDueDate;
+
     @Column(name = "created_at")
     @JsonIgnore
     private LocalDateTime createdAt;

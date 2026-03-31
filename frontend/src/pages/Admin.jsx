@@ -115,6 +115,52 @@ function Admin() {
     })
   }, [serviceReceipts, financeFilter])
 
+  // Helper function to format date safely
+  const formatDateSafe = (dateValue) => {
+    if (!dateValue) return '-'
+    try {
+      // Handle different date formats from backend
+      let date
+      
+      // If it's already a Date object
+      if (dateValue instanceof Date) {
+        date = dateValue
+      } 
+      // If it's a number (timestamp)
+      else if (typeof dateValue === 'number') {
+        date = new Date(dateValue)
+      }
+      // If it's a string
+      else if (typeof dateValue === 'string') {
+        // Try parsing as ISO string first
+        date = new Date(dateValue)
+        
+        // If that fails, try as timestamp string
+        if (isNaN(date.getTime()) && /^\d+$/.test(dateValue)) {
+          date = new Date(parseInt(dateValue))
+        }
+      }
+      // If it's an array (LocalDateTime from Java can be serialized as array)
+      else if (Array.isArray(dateValue) && dateValue.length >= 6) {
+        // Format: [year, month, day, hour, minute, second]
+        date = new Date(dateValue[0], dateValue[1] - 1, dateValue[2], dateValue[3], dateValue[4], dateValue[5])
+      }
+      else {
+        date = new Date(dateValue)
+      }
+      
+      if (isNaN(date.getTime())) {
+        console.warn('[Admin] Invalid date value:', dateValue, typeof dateValue)
+        return '-'
+      }
+      
+      return date.toLocaleDateString('vi-VN')
+    } catch (e) {
+      console.warn('[Admin] Error formatting date:', dateValue, e)
+      return '-'
+    }
+  }
+
   const exportFinanceCSV = () => {
     const rows = [['Ngày', 'Khách hàng', 'Xe', 'Dịch vụ', 'Số tiền', 'Trạng thái']]
     filteredPayments.forEach(payment => {
@@ -140,7 +186,7 @@ function Admin() {
       const status = payment.status || ''
       
       rows.push([
-        dateVal ? new Date(dateVal).toLocaleDateString('vi-VN') : '',
+        formatDateSafe(dateVal) !== '-' ? formatDateSafe(dateVal) : '',
         customer?.full_name || customer?.fullName || '',
         vehicle ? `${vehicle.brand || ''} ${vehicle.model || ''}`.trim() : '',
         service?.name || appointment?.serviceType || appointment?.service || '',
@@ -330,9 +376,36 @@ function Admin() {
     try {
       const allPayments = await customerAPI.getAllPayments()
       const paymentsList = Array.isArray(allPayments) ? allPayments : []
-      setPayments(paymentsList)
-      console.log('[Admin] Loaded payments from API:', paymentsList.length)
-      console.log('[Admin] Payments data:', paymentsList.slice(0, 3)) // Debug: log first 3 payments
+      
+      // Transform snake_case to camelCase if needed (backend may return snake_case)
+      const transformedPayments = paymentsList.map(p => {
+        const transformed = { ...p }
+        // Map snake_case fields to camelCase for consistency
+        if (p.payment_date && !p.paymentDate) transformed.paymentDate = p.payment_date
+        if (p.created_at && !p.createdAt) transformed.createdAt = p.created_at
+        if (p.updated_at && !p.updatedAt) transformed.updatedAt = p.updated_at
+        if (p.payment_id && !p.paymentId) transformed.paymentId = p.payment_id
+        if (p.appointment_id && !p.appointmentId) transformed.appointmentId = p.appointment_id
+        if (p.customer_id && !p.customerId) transformed.customerId = p.customer_id
+        return transformed
+      })
+      
+      // Debug: Log first payment to see structure
+      if (transformedPayments.length > 0) {
+        console.log('[Admin] First payment structure:', JSON.stringify(transformedPayments[0], null, 2))
+        console.log('[Admin] Payment date fields:', {
+          paymentDate: transformedPayments[0].paymentDate,
+          payment_date: transformedPayments[0].payment_date,
+          createdAt: transformedPayments[0].createdAt,
+          created_at: transformedPayments[0].created_at,
+          updatedAt: transformedPayments[0].updatedAt,
+          updated_at: transformedPayments[0].updated_at,
+          allKeys: Object.keys(transformedPayments[0])
+        })
+      }
+      
+      setPayments(transformedPayments)
+      console.log('[Admin] Loaded payments from API:', transformedPayments.length)
     } catch (e) {
       console.warn('[Admin] Failed to load payments:', e)
       setPayments([])
@@ -2066,14 +2139,30 @@ function Admin() {
                     const serviceId = appointment?.serviceId || appointment?.service_id
                     const service = services.find(s => (s.id || s.serviceId) === serviceId)
                     
-                    const dateVal = payment.paymentDate || payment.payment_date || payment.createdAt || payment.created_at
+                    // Try multiple date fields - paymentDate may be null, so fallback to createdAt
+                    const dateVal = payment.paymentDate || payment.payment_date || payment.createdAt || payment.created_at || payment.updatedAt || payment.updated_at
+                    
+                    // Debug: Log payment data to see what fields are available
+                    if (!dateVal) {
+                      console.warn('[Admin] Payment missing date fields:', {
+                        paymentId: payment.paymentId || payment.payment_id || payment.id,
+                        paymentDate: payment.paymentDate,
+                        payment_date: payment.payment_date,
+                        createdAt: payment.createdAt,
+                        created_at: payment.created_at,
+                        updatedAt: payment.updatedAt,
+                        updated_at: payment.updated_at,
+                        allKeys: Object.keys(payment)
+                      })
+                    }
+                    
                     const amount = Number(payment.amount || 0)
                     const status = String(payment.status || '').toLowerCase()
                     
                   return (
                       <tr key={payment.paymentId || payment.payment_id || payment.id}>
                       <td className="px-6 py-2 whitespace-nowrap text-sm text-gray-900">
-                        {dateVal ? new Date(dateVal).toLocaleDateString('vi-VN') : '-'}
+                        {formatDateSafe(dateVal)}
                       </td>
                       <td className="px-6 py-2 whitespace-nowrap text-sm text-gray-900">
                           {customer?.full_name || customer?.fullName || 'N/A'}

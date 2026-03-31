@@ -16,7 +16,7 @@ import java.util.Optional;
 
 @RestController
 @RequestMapping("/appointments")
-// CORS is handled by API Gateway
+// CORS(Cross-Origin Resource Sharing) is handled by API Gateway
 public class AppointmentController {
 
     @Autowired
@@ -82,8 +82,8 @@ public class AppointmentController {
 
     // Cập nhật lịch hẹn
     @PutMapping("/{appointmentId}")
-    public ResponseEntity<Appointment> updateAppointment(@PathVariable Integer appointmentId, 
-                                                        @RequestBody Appointment appointment) {
+    public ResponseEntity<Appointment> updateAppointment(@PathVariable Integer appointmentId,
+            @RequestBody Appointment appointment) {
         try {
             Appointment updatedAppointment = appointmentService.updateAppointment(appointmentId, appointment);
             return ResponseEntity.ok(updatedAppointment);
@@ -116,21 +116,21 @@ public class AppointmentController {
         try {
             // 1. Chuyển appointment status từ CONFIRMED → RECEIVED
             Appointment appointment = appointmentService.receiveAppointment(appointmentId);
-            
+
             // 2. Tạo service order từ appointment
             ServiceOrder serviceOrder = serviceOrderService.createServiceOrderFromAppointment(appointmentId);
-            
+
             if (serviceOrder == null) {
                 return ResponseEntity.status(HttpStatus.BAD_REQUEST)
                         .body("Không thể tạo phiếu bảo dưỡng từ appointment này");
             }
-            
+
             // 3. Trả về cả appointment và service order
             Map<String, Object> response = new HashMap<>();
             response.put("appointment", appointment);
             response.put("serviceOrder", serviceOrder);
             response.put("message", "Đã tiếp nhận lịch hẹn và tạo phiếu bảo dưỡng thành công");
-            
+
             return ResponseEntity.ok(response);
         } catch (IllegalArgumentException e) {
             return ResponseEntity.status(HttpStatus.BAD_REQUEST)

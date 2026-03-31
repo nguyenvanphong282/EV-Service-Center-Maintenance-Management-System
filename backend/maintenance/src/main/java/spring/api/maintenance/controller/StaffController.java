@@ -15,10 +15,6 @@ import spring.api.maintenance.repository.StaffRepository;
 import java.util.List;
 import java.util.Map;
 
-/**
- * Expose staff records stored in Maintenance Service (table staffs).
- * This helps frontend map user_id (account) to staff_id (maintenance DB).
- */
 @RestController
 @RequestMapping("/staffs")
 // CORS is handled by API Gateway
@@ -42,4 +38,3 @@ public class StaffController {
                                 "error", "Staff record not found for userId: " + userId)));
     }
 }
-

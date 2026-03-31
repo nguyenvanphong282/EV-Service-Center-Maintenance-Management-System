@@ -1,34 +1,29 @@
-// API Service Layer - Kết nối với Backend Services
-// All services now use API Gateway for centralized routing
+const API_GATEWAY_BASE_URL = import.meta.env.VITE_API_GATEWAY_URL || 'http://localhost:8090/api'
 
 const API_BASE_URLS = {
-  // All services via API Gateway (port 8090)
-  auth: 'http://localhost:8090/api/auth',  // AuthService via Gateway
-  customer: 'http://localhost:8090/api/customers',  // CustomerService via Gateway
-  staff: 'http://localhost:8090/api/staff',  // StaffService via Gateway
-  payment: 'http://localhost:8090/api/payment',  // PaymentService via Gateway (singular to match controller)
-  maintenance: 'http://localhost:8090/api/maintenance',  // Maintenance Service via Gateway
-  // API Gateway base URL
-  gateway: 'http://localhost:8090/api',
-  admin: 'http://localhost:8090/api/admin' // Admin aggregation service via gateway
+  auth: `${API_GATEWAY_BASE_URL}/auth`,
+  customer: `${API_GATEWAY_BASE_URL}/customers`,
+  staff: `${API_GATEWAY_BASE_URL}/staff`,
+  payment: `${API_GATEWAY_BASE_URL}/payment`,
+  maintenance: `${API_GATEWAY_BASE_URL}/maintenance`,
+  admin: `${API_GATEWAY_BASE_URL}/admin`,
+  gateway: API_GATEWAY_BASE_URL,
+  inventory: `${API_GATEWAY_BASE_URL}/inventory`,
+  parts: `${API_GATEWAY_BASE_URL}/parts`
 }
 
-// Helper function để lấy token từ localStorage
 function getAuthToken() {
   return localStorage.getItem('authToken')
 }
 
-// Helper function để set token vào localStorage
 function setAuthToken(token) {
   localStorage.setItem('authToken', token)
 }
 
-// Helper function để remove token
 function removeAuthToken() {
   localStorage.removeItem('authToken')
 }
 
-// Generic API call function
 async function apiCall(url, options = {}) {
   const token = getAuthToken()
   
@@ -66,7 +61,6 @@ async function apiCall(url, options = {}) {
     
     if (!response.ok) {
       if (response.status === 401) {
-        // Token expired or invalid - only clear if not using local auth
         const authToken = getAuthToken()
         if (authToken && authToken !== 'local-token' && authToken !== 'admin-token') {
           removeAuthToken()
@@ -75,7 +69,6 @@ async function apiCall(url, options = {}) {
         throw new Error('Unauthorized')
       }
       
-      // Try to parse error message from response body
       let errorMessage = `HTTP ${response.status}: ${response.statusText}`
       try {
         const errorData = await response.text()
@@ -84,12 +77,10 @@ async function apiCall(url, options = {}) {
             const errorJson = JSON.parse(errorData)
             errorMessage = errorJson.message || errorJson.error || errorData || errorMessage
           } catch (e) {
-            // If not JSON, use the text as error message
             errorMessage = errorData || errorMessage
           }
         }
       } catch (e) {
-        // If parsing fails, use default error message
         console.warn('Could not parse error response:', e)
       }
       
@@ -105,16 +96,18 @@ async function apiCall(url, options = {}) {
   }
 }
 
-// Auth Service APIs
 export const authAPI = {
-  // Đăng nhập
+  /**
+   * Đăng nhập vào hệ thống
+   * @param {string} email - Email đăng nhập
+   * @param {string} password - Mật khẩu
+   * @returns {Promise<object>} Thông tin user và token
+   */
   login: async (email, password) => {
-    // Don't send Authorization header for login either
     const response = await fetch(`${API_BASE_URLS.auth}/login`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json'
-        // No Authorization header for login
       },
       body: JSON.stringify({ email, password })
     })
@@ -133,15 +126,16 @@ export const authAPI = {
     return data
   },
 
-  // Đăng ký
+  /**
+   * Đăng ký tài khoản mới
+   * @param {object} userData - Thông tin user (email, password, fullName, ...)
+   * @returns {Promise<object>} Thông tin user và token
+   */
   register: async (userData) => {
-    // IMPORTANT: Don't send Authorization header for registration
-    // Remove any existing token from the request
     const response = await fetch(`${API_BASE_URLS.auth}/register`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json'
-        // Explicitly NO Authorization header here
       },
       body: JSON.stringify(userData)
     })
@@ -160,17 +154,27 @@ export const authAPI = {
     return data
   },
 
-  // Get current user info
+  /**
+   * Lấy thông tin user hiện tại từ token
+   * @returns {Promise<object>} Thông tin user
+   */
   getMe: async () => {
     return apiCall(`${API_BASE_URLS.auth}/me`)
   },
 
-  // Logout
+  /**
+   * Đăng xuất - xóa token khỏi localStorage
+   */
   logout: () => {
     removeAuthToken()
   },
 
-  // Change password - API only (no localStorage fallback)
+  /**
+   * Đổi mật khẩu
+   * @param {string} currentPassword - Mật khẩu hiện tại
+   * @param {string} newPassword - Mật khẩu mới
+   * @returns {Promise<object>} Kết quả đổi mật khẩu
+   */
   changePassword: async (currentPassword, newPassword) => {
     return apiCall(`${API_BASE_URLS.auth}/change-password`, {
       method: 'POST',
@@ -178,7 +182,11 @@ export const authAPI = {
     })
   },
   
-  // Forgot password - Send OTP
+  /**
+   * Gửi OTP để reset mật khẩu
+   * @param {string} email - Email cần reset mật khẩu
+   * @returns {Promise<object>} Kết quả gửi OTP
+   */
   sendOTP: async (email) => {
     const response = await fetch(`${API_BASE_URLS.auth}/forgot-password/send-otp`, {
       method: 'POST',
@@ -196,7 +204,12 @@ export const authAPI = {
     return await response.json()
   },
   
-  // Forgot password - Verify OTP
+  /**
+   * Xác thực OTP
+   * @param {string} email - Email đã gửi OTP
+   * @param {string} otp - Mã OTP nhận được
+   * @returns {Promise<object>} Kết quả xác thực
+   */
   verifyOTP: async (email, otp) => {
     const response = await fetch(`${API_BASE_URLS.auth}/forgot-password/verify-otp`, {
       method: 'POST',
@@ -214,7 +227,13 @@ export const authAPI = {
     return await response.json()
   },
   
-  // Forgot password - Reset password
+  /**
+   * Đặt lại mật khẩu sau khi xác thực OTP
+   * @param {string} email - Email cần reset
+   * @param {string} otp - Mã OTP đã xác thực
+   * @param {string} newPassword - Mật khẩu mới
+   * @returns {Promise<object>} Kết quả reset mật khẩu
+   */
   resetPassword: async (email, otp, newPassword) => {
     const response = await fetch(`${API_BASE_URLS.auth}/forgot-password/reset`, {
       method: 'POST',
@@ -233,14 +252,20 @@ export const authAPI = {
   }
 }
 
-// Customer Service APIs
 export const customerAPI = {
-  // Lấy thông tin profile
+  /**
+   * Lấy thông tin profile của khách hàng hiện tại
+   * @returns {Promise<object>} Thông tin profile
+   */
   getProfile: () => {
     return apiCall(`${API_BASE_URLS.customer}/profile`)
   },
 
-  // Cập nhật profile
+  /**
+   * Cập nhật thông tin profile
+   * @param {object} profileData - Dữ liệu profile cần cập nhật
+   * @returns {Promise<object>} Profile đã cập nhật
+   */
   updateProfile: (profileData) => {
     return apiCall(`${API_BASE_URLS.customer}/profile`, {
       method: 'PUT',
@@ -248,12 +273,19 @@ export const customerAPI = {
     })
   },
 
-  // Lấy danh sách xe
+  /**
+   * Lấy danh sách tất cả xe của khách hàng
+   * @returns {Promise<Array>} Danh sách xe
+   */
   getVehicles: () => {
     return apiCall(`${API_BASE_URLS.customer}/vehicles`)
   },
 
-  // Thêm xe mới
+  /**
+   * Đăng ký xe mới
+   * @param {object} vehicleData - Thông tin xe (brand, model, licensePlate, ...)
+   * @returns {Promise<object>} Thông tin xe đã tạo
+   */
   createVehicle: (vehicleData) => {
     return apiCall(`${API_BASE_URLS.customer}/vehicles`, {
       method: 'POST',
@@ -261,7 +293,12 @@ export const customerAPI = {
     })
   },
 
-  // Cập nhật xe (toàn bộ)
+  /**
+   * Cập nhật thông tin xe (toàn bộ)
+   * @param {number} vehicleId - ID của xe
+   * @param {object} vehicleData - Dữ liệu xe mới
+   * @returns {Promise<object>} Xe đã cập nhật
+   */
   updateVehicle: (vehicleId, vehicleData) => {
     return apiCall(`${API_BASE_URLS.customer}/vehicles/${vehicleId}`, {
       method: 'PUT',
@@ -269,7 +306,12 @@ export const customerAPI = {
     })
   },
 
-  // Cập nhật xe (từng phần - dùng cho cập nhật km)
+  /**
+   * Cập nhật xe (từng phần) - dùng cho cập nhật số km
+   * @param {number} vehicleId - ID của xe
+   * @param {object} partialData - Dữ liệu cần cập nhật (ví dụ: { odometerKm: 10000 })
+   * @returns {Promise<object>} Xe đã cập nhật
+   */
   patchVehicle: (vehicleId, partialData) => {
     return apiCall(`${API_BASE_URLS.customer}/vehicles/${vehicleId}`, {
       method: 'PATCH',
@@ -277,39 +319,63 @@ export const customerAPI = {
     })
   },
 
-  // Xóa xe
+  /**
+   * Xóa xe khỏi hệ thống
+   * @param {number} vehicleId - ID của xe cần xóa
+   * @returns {Promise<object>} Kết quả xóa
+   */
   deleteVehicle: (vehicleId) => {
     return apiCall(`${API_BASE_URLS.customer}/vehicles/${vehicleId}`, {
       method: 'DELETE'
     })
   },
 
-  // Lấy danh sách dịch vụ
+  /**
+   * Lấy danh sách tất cả dịch vụ
+   * @returns {Promise<Array>} Danh sách dịch vụ
+   */
   getServices: () => {
     return apiCall(`${API_BASE_URLS.customer}/services`)
   },
 
-  // Lấy danh sách loại dịch vụ (categories)
+  /**
+   * Lấy danh sách loại dịch vụ (categories)
+   * @returns {Promise<Array>} Danh sách categories
+   */
   getServiceCategories: () => {
     return apiCall(`${API_BASE_URLS.customer}/services/categories`)
   },
 
-  // Lấy danh sách dịch vụ theo loại
+  /**
+   * Lấy danh sách dịch vụ theo loại
+   * @param {string} category - Loại dịch vụ (battery, charging, motor, ...)
+   * @returns {Promise<Array>} Danh sách dịch vụ
+   */
   getServicesByCategory: (category) => {
     return apiCall(`${API_BASE_URLS.customer}/services?category=${encodeURIComponent(category)}`)
   },
 
-  // Lấy danh sách trung tâm dịch vụ
+  /**
+   * Lấy danh sách trung tâm dịch vụ
+   * @returns {Promise<Array>} Danh sách trung tâm dịch vụ
+   */
   getServiceCenters: () => {
     return apiCall(`${API_BASE_URLS.customer}/service-centers`)
   },
 
-  // Lấy danh sách appointments
+  /**
+   * Lấy danh sách lịch hẹn của khách hàng
+   * @returns {Promise<Array>} Danh sách lịch hẹn
+   */
   getAppointments: () => {
     return apiCall(`${API_BASE_URLS.customer}/appointments`)
   },
 
-  // Tạo appointment mới
+  /**
+   * Tạo lịch hẹn mới
+   * @param {object} appointmentData - Thông tin lịch hẹn (vehicleId, serviceId, requestedDateTime, ...)
+   * @returns {Promise<object>} Lịch hẹn đã tạo
+   */
   createAppointment: (appointmentData) => {
     return apiCall(`${API_BASE_URLS.customer}/appointments`, {
       method: 'POST',
@@ -317,43 +383,67 @@ export const customerAPI = {
     })
   },
 
-  // Hủy appointment
+  /**
+   * Hủy lịch hẹn
+   * @param {number} appointmentId - ID của lịch hẹn
+   * @returns {Promise<object>} Kết quả hủy
+   */
   cancelAppointment: (appointmentId) => {
     return apiCall(`${API_BASE_URLS.customer}/appointments/${appointmentId}`, {
       method: 'DELETE'
     })
   },
 
-  // Lấy lịch sử tracking
+  /**
+   * Lấy lịch sử theo dõi dịch vụ
+   * @returns {Promise<Array>} Lịch sử tracking
+   */
   getTrackingHistory: () => {
     return apiCall(`${API_BASE_URLS.customer}/tracking/history`)
   },
   
-  // Mark appointment as paid
+  /**
+   * Đánh dấu lịch hẹn đã thanh toán
+   * @param {number} appointmentId - ID của lịch hẹn
+   * @returns {Promise<object>} Kết quả
+   */
   markAppointmentAsPaid: (appointmentId) => {
     return apiCall(`${API_BASE_URLS.customer}/appointments/${appointmentId}/mark-paid`, {
       method: 'PATCH'
     })
   },
 
-  // Get pending payments (both appointment and subscription)
+  /**
+   * Lấy danh sách thanh toán đang chờ (lịch hẹn và gói dịch vụ)
+   * @returns {Promise<Array>} Danh sách thanh toán chờ
+   */
   getPendingPayments: () => {
     return apiCall(`${API_BASE_URLS.customer}/payments/pending`)
   },
 
-  // Get all payments (for admin)
+  /**
+   * Lấy tất cả thanh toán (dành cho admin)
+   * @returns {Promise<Array>} Danh sách tất cả thanh toán
+   */
   getAllPayments: () => {
     return apiCall(`${API_BASE_URLS.customer}/payments/all`)
   },
 
-  // Mark payment as paid
+  /**
+   * Đánh dấu thanh toán đã hoàn thành
+   * @param {number} paymentId - ID của thanh toán
+   * @returns {Promise<object>} Kết quả
+   */
   markPaymentAsPaid: (paymentId) => {
     return apiCall(`${API_BASE_URLS.customer}/payments/${paymentId}/mark-paid`, {
       method: 'PATCH'
     })
   },
 
-  // Sync subscription payments (create payments for existing subscriptions)
+  /**
+   * Đồng bộ thanh toán gói dịch vụ (tạo payment cho các subscription hiện có)
+   * @returns {Promise<object>} Kết quả đồng bộ
+   */
   syncSubscriptionPayments: () => {
     return apiCall(`${API_BASE_URLS.customer}/payments/sync-subscription-payments`, {
       method: 'POST'
@@ -361,9 +451,12 @@ export const customerAPI = {
   }
 }
 
-// Payment Service APIs
 export const paymentAPI = {
-  // Tạo payment mới
+  /**
+   * Khởi tạo thanh toán mới
+   * @param {object} paymentData - Thông tin thanh toán
+   * @returns {Promise<object>} Thông tin payment đã tạo
+   */
   initiatePayment: (paymentData) => {
     return apiCall(`${API_BASE_URLS.payment}/initiate`, {
       method: 'POST',
@@ -371,7 +464,12 @@ export const paymentAPI = {
     })
   },
 
-  // Xác thực payment
+  /**
+   * Xác thực thanh toán
+   * @param {number} paymentId - ID của payment
+   * @param {string} verificationCode - Mã xác thực
+   * @returns {Promise<object>} Kết quả xác thực
+   */
   verifyPayment: (paymentId, verificationCode) => {
     return apiCall(`${API_BASE_URLS.payment}/verify`, {
       method: 'POST',
@@ -379,41 +477,62 @@ export const paymentAPI = {
     })
   },
 
-  // Lấy thông tin payment
+  /**
+   * Lấy thông tin chi tiết payment
+   * @param {number} paymentId - ID của payment
+   * @returns {Promise<object>} Thông tin payment
+   */
   getPayment: (paymentId) => {
     return apiCall(`${API_BASE_URLS.payment}/${paymentId}`)
   },
 
-  // Lấy danh sách payments của user
+  /**
+   * Lấy danh sách payments của user hiện tại
+   * @returns {Promise<Array>} Danh sách payments
+   */
   getMyPayments: () => {
     return apiCall(`${API_BASE_URLS.payment}/my-payments`)
   }
 }
 
-// Admin Aggregation APIs (via API Gateway)
 export const adminAPI = {
-  // Get dashboard summary
+  /**
+   * Lấy thống kê tổng quan dashboard
+   * @returns {Promise<object>} Thống kê dashboard
+   */
   getDashboard: () => {
     return apiCall(`${API_BASE_URLS.admin}/dashboard`)
   },
-  // Recent activities (bookings + completed receipts)
+  /**
+   * Lấy hoạt động gần đây (bookings + completed receipts)
+   * @returns {Promise<Array>} Danh sách hoạt động
+   */
   getActivities: () => {
     return apiCall(`${API_BASE_URLS.admin}/activities`)
   },
-  // Staff count (role = staff)
+  /**
+   * Lấy số lượng nhân viên (role = staff)
+   * @returns {Promise<number>} Số lượng nhân viên
+   */
   getStaffCount: () => {
     return apiCall(`${API_BASE_URLS.admin}/staff-count`)
   },
-  // Health check
+  /**
+   * Kiểm tra trạng thái service
+   * @returns {Promise<object>} Trạng thái health
+   */
   health: () => {
     return apiCall(`${API_BASE_URLS.admin}/health`)
   }
 }
 
-// Staff Service APIs - Expanded for full staff workflow
 export const staffAPI = {
-  // ==================== AUTH ====================
-  // Staff login uses the same AuthService as customers (port 8081)
+  /**
+   * Đăng nhập nhân viên (sử dụng cùng AuthService như customer)
+   * @param {string} email - Email đăng nhập
+   * @param {string} password - Mật khẩu
+   * @returns {Promise<object>} Thông tin user và token
+   */
   login: async (email, password) => {
     const response = await fetch(`${API_BASE_URLS.auth}/login`, {
       method: 'POST',
@@ -437,17 +556,28 @@ export const staffAPI = {
     return data
   },
 
+  /**
+   * Lấy thông tin profile nhân viên (từ User entity)
+   * @returns {Promise<object>} Thông tin user
+   */
   getProfile: () => {
-    // Staff profile is fetched from the User entity, not a separate staff profile
-    // We'll use the JWT token to get user info
     return apiCall(`${API_BASE_URLS.auth}/me`)
   },
 
-  // ==================== APPOINTMENTS ====================
+  /**
+   * Lấy danh sách tất cả lịch hẹn
+   * @returns {Promise<Array>} Danh sách lịch hẹn
+   */
   getAppointments: async () => {
     return await apiCall(`${API_BASE_URLS.staff}/appointments`)
   },
 
+  /**
+   * Cập nhật trạng thái lịch hẹn
+   * @param {number} appointmentId - ID của lịch hẹn
+   * @param {string} status - Trạng thái mới (pending, confirmed, received, ...)
+   * @returns {Promise<object>} Lịch hẹn đã cập nhật
+   */
   updateAppointmentStatus: async (appointmentId, status) => {
     return await apiCall(`${API_BASE_URLS.staff}/appointments/${appointmentId}/status`, {
       method: 'PUT',
@@ -455,38 +585,70 @@ export const staffAPI = {
     })
   },
 
-  // ==================== CUSTOMERS & VEHICLES ====================
+  /**
+   * Lấy danh sách tất cả khách hàng
+   * @returns {Promise<Array>} Danh sách khách hàng
+   */
   getCustomers: async () => {
     return await apiCall(`${API_BASE_URLS.staff}/customers`)
   },
 
+  /**
+   * Lấy thông tin chi tiết khách hàng
+   * @param {number} customerId - ID của khách hàng
+   * @returns {Promise<object>} Thông tin khách hàng
+   */
   getCustomer: async (customerId) => {
     return await apiCall(`${API_BASE_URLS.staff}/customers/${customerId}`)
   },
 
+  /**
+   * Lấy danh sách tất cả xe
+   * @returns {Promise<Array>} Danh sách xe
+   */
   getVehicles: async () => {
     return await apiCall(`${API_BASE_URLS.staff}/vehicles`)
   },
 
+  /**
+   * Lấy thông tin chi tiết xe
+   * @param {number} vehicleId - ID của xe
+   * @returns {Promise<object>} Thông tin xe
+   */
   getVehicle: async (vehicleId) => {
     return await apiCall(`${API_BASE_URLS.staff}/vehicles/${vehicleId}`)
   },
 
+  /**
+   * Lấy lịch sử bảo dưỡng của xe
+   * @param {number} vehicleId - ID của xe
+   * @returns {Promise<Array>} Lịch sử bảo dưỡng
+   */
   getVehicleHistory: async (vehicleId) => {
     return await apiCall(`${API_BASE_URLS.staff}/vehicles/${vehicleId}/history`)
   },
 
-  // ==================== TECHNICIANS ====================
+  /**
+   * Lấy danh sách kỹ thuật viên
+   * @returns {Promise<Array>} Danh sách kỹ thuật viên
+   */
   getTechnicians: async () => {
     return await apiCall(`${API_BASE_URLS.staff}/technicians`)
   },
 
-  // List staff members (role=staff)
+  /**
+   * Lấy danh sách nhân viên (role=staff)
+   * @returns {Promise<Array>} Danh sách nhân viên
+   */
   getStaffMembers: async () => {
     return await apiCall(`${API_BASE_URLS.staff}/staff-members`)
   },
 
-  // Create new user (staff or technician)
+  /**
+   * Tạo user mới (staff hoặc technician)
+   * @param {object} userData - Thông tin user (email, password, fullName, role, ...)
+   * @returns {Promise<object>} User đã tạo
+   */
   createUser: async (userData) => {
     return await apiCall(`${API_BASE_URLS.staff}/users`, {
       method: 'POST',
@@ -494,7 +656,12 @@ export const staffAPI = {
     })
   },
 
-  // Update user basic info
+  /**
+   * Cập nhật thông tin user
+   * @param {number} userId - ID của user
+   * @param {object} payload - Dữ liệu cần cập nhật
+   * @returns {Promise<object>} User đã cập nhật
+   */
   updateUser: async (userId, payload) => {
     return await apiCall(`${API_BASE_URLS.staff}/users/${userId}`, {
       method: 'PUT',
@@ -502,14 +669,22 @@ export const staffAPI = {
     })
   },
 
-  // Delete user
+  /**
+   * Xóa user khỏi hệ thống
+   * @param {number} userId - ID của user
+   * @returns {Promise<object>} Kết quả xóa
+   */
   deleteUser: async (userId) => {
     return await apiCall(`${API_BASE_URLS.staff}/users/${userId}`, {
       method: 'DELETE'
     })
   },
 
-  // ==================== ASSIGNMENTS ====================
+  /**
+   * Tạo phân công công việc cho kỹ thuật viên
+   * @param {object} assignmentData - Thông tin phân công
+   * @returns {Promise<object>} Assignment đã tạo
+   */
   createAssignment: async (assignmentData) => {
     return await apiCall(`${API_BASE_URLS.staff}/assignments`, {
       method: 'POST',
@@ -517,14 +692,29 @@ export const staffAPI = {
     })
   },
 
+  /**
+   * Lấy danh sách tất cả phân công
+   * @returns {Promise<Array>} Danh sách phân công
+   */
   getAssignments: async () => {
     return await apiCall(`${API_BASE_URLS.staff}/assignments`)
   },
 
+  /**
+   * Lấy thông tin chi tiết phân công
+   * @param {number} assignmentId - ID của assignment
+   * @returns {Promise<object>} Thông tin assignment
+   */
   getAssignment: async (assignmentId) => {
     return await apiCall(`${API_BASE_URLS.staff}/assignments/${assignmentId}`)
   },
 
+  /**
+   * Cập nhật trạng thái phân công
+   * @param {number} assignmentId - ID của assignment
+   * @param {string} status - Trạng thái mới
+   * @returns {Promise<object>} Assignment đã cập nhật
+   */
   updateAssignmentStatus: async (assignmentId, status) => {
     return await apiCall(`${API_BASE_URLS.staff}/assignments/${assignmentId}/status`, {
       method: 'PUT',
@@ -532,7 +722,11 @@ export const staffAPI = {
     })
   },
 
-  // ==================== SERVICE RECEIPTS ====================
+  /**
+   * Tạo phiếu tiếp nhận dịch vụ
+   * @param {object} receiptData - Thông tin phiếu tiếp nhận
+   * @returns {Promise<object>} Phiếu tiếp nhận đã tạo
+   */
   createServiceReceipt: async (receiptData) => {
     return await apiCall(`${API_BASE_URLS.staff}/service-receipts`, {
       method: 'POST',
@@ -540,19 +734,37 @@ export const staffAPI = {
     })
   },
 
+  /**
+   * Lấy danh sách tất cả phiếu tiếp nhận
+   * @returns {Promise<Array>} Danh sách phiếu tiếp nhận
+   */
   getServiceReceipts: async () => {
     return await apiCall(`${API_BASE_URLS.staff}/service-receipts`)
   },
 
+  /**
+   * Lấy thông tin chi tiết phiếu tiếp nhận
+   * @param {number} receiptId - ID của phiếu tiếp nhận
+   * @returns {Promise<object>} Thông tin phiếu tiếp nhận
+   */
   getServiceReceipt: async (receiptId) => {
     return await apiCall(`${API_BASE_URLS.staff}/service-receipts/${receiptId}`)
   },
 
+  /**
+   * Lấy phiếu tiếp nhận theo lịch hẹn
+   * @param {number} appointmentId - ID của lịch hẹn
+   * @returns {Promise<object>} Phiếu tiếp nhận
+   */
   getServiceReceiptByAppointment: async (appointmentId) => {
     return await apiCall(`${API_BASE_URLS.staff}/service-receipts/appointment/${appointmentId}`)
   },
 
-  // ==================== CHECKLISTS ====================
+  /**
+   * Tạo checklist bảo dưỡng
+   * @param {object} checklistData - Thông tin checklist
+   * @returns {Promise<object>} Checklist đã tạo
+   */
   createChecklist: async (checklistData) => {
     return await apiCall(`${API_BASE_URLS.staff}/checklists`, {
       method: 'POST',
@@ -560,18 +772,38 @@ export const staffAPI = {
     })
   },
 
+  /**
+   * Lấy danh sách tất cả checklist
+   * @returns {Promise<Array>} Danh sách checklist
+   */
   getChecklists: async () => {
     return await apiCall(`${API_BASE_URLS.staff}/checklists`)
   },
 
+  /**
+   * Lấy thông tin chi tiết checklist
+   * @param {number} checklistId - ID của checklist
+   * @returns {Promise<object>} Thông tin checklist
+   */
   getChecklist: async (checklistId) => {
     return await apiCall(`${API_BASE_URLS.staff}/checklists/${checklistId}`)
   },
 
+  /**
+   * Lấy checklist theo phân công
+   * @param {number} assignmentId - ID của assignment
+   * @returns {Promise<Array>} Danh sách checklist
+   */
   getChecklistsByAssignment: async (assignmentId) => {
     return await apiCall(`${API_BASE_URLS.staff}/checklists/assignment/${assignmentId}`)
   },
 
+  /**
+   * Cập nhật checklist
+   * @param {number} checklistId - ID của checklist
+   * @param {object} checklistData - Dữ liệu cần cập nhật
+   * @returns {Promise<object>} Checklist đã cập nhật
+   */
   updateChecklist: async (checklistId, checklistData) => {
     return await apiCall(`${API_BASE_URLS.staff}/checklists/${checklistId}`, {
       method: 'PUT',
@@ -579,7 +811,11 @@ export const staffAPI = {
     })
   },
 
-  // ==================== MAINTENANCE REPORTS ====================
+  /**
+   * Tạo báo cáo bảo dưỡng
+   * @param {object} reportData - Thông tin báo cáo
+   * @returns {Promise<object>} Báo cáo đã tạo
+   */
   createMaintenanceReport: async (reportData) => {
     return await apiCall(`${API_BASE_URLS.staff}/maintenance-reports`, {
       method: 'POST',
@@ -587,18 +823,38 @@ export const staffAPI = {
     })
   },
 
+  /**
+   * Lấy danh sách tất cả báo cáo bảo dưỡng
+   * @returns {Promise<Array>} Danh sách báo cáo
+   */
   getMaintenanceReports: async () => {
     return await apiCall(`${API_BASE_URLS.staff}/maintenance-reports`)
   },
 
+  /**
+   * Lấy thông tin chi tiết báo cáo
+   * @param {number} reportId - ID của báo cáo
+   * @returns {Promise<object>} Thông tin báo cáo
+   */
   getMaintenanceReport: async (reportId) => {
     return await apiCall(`${API_BASE_URLS.staff}/maintenance-reports/${reportId}`)
   },
 
+  /**
+   * Lấy báo cáo theo phân công
+   * @param {number} assignmentId - ID của assignment
+   * @returns {Promise<Array>} Danh sách báo cáo
+   */
   getMaintenanceReportsByAssignment: async (assignmentId) => {
     return await apiCall(`${API_BASE_URLS.staff}/maintenance-reports/assignment/${assignmentId}`)
   },
 
+  /**
+   * Cập nhật báo cáo bảo dưỡng
+   * @param {number} reportId - ID của báo cáo
+   * @param {object} reportData - Dữ liệu cần cập nhật
+   * @returns {Promise<object>} Báo cáo đã cập nhật
+   */
   updateMaintenanceReport: async (reportId, reportData) => {
     return await apiCall(`${API_BASE_URLS.staff}/maintenance-reports/${reportId}`, {
       method: 'PUT',
@@ -606,21 +862,39 @@ export const staffAPI = {
     })
   },
 
+  /**
+   * Phê duyệt báo cáo bảo dưỡng
+   * @param {number} reportId - ID của báo cáo
+   * @returns {Promise<object>} Báo cáo đã phê duyệt
+   */
   approveMaintenanceReport: async (reportId) => {
     return await apiCall(`${API_BASE_URLS.staff}/maintenance-reports/${reportId}/approve`, {
       method: 'PUT'
     })
   },
 
-  // ==================== PARTS & INVENTORY ====================
+  /**
+   * Lấy danh sách tất cả phụ tùng
+   * @returns {Promise<Array>} Danh sách phụ tùng
+   */
   getParts: async () => {
     return await apiCall(`${API_BASE_URLS.staff}/parts`)
   },
 
+  /**
+   * Lấy thông tin chi tiết phụ tùng
+   * @param {number} partId - ID của phụ tùng
+   * @returns {Promise<object>} Thông tin phụ tùng
+   */
   getPart: async (partId) => {
     return await apiCall(`${API_BASE_URLS.staff}/parts/${partId}`)
   },
 
+  /**
+   * Tạo phụ tùng mới
+   * @param {object} partData - Thông tin phụ tùng
+   * @returns {Promise<object>} Phụ tùng đã tạo
+   */
   createPart: async (partData) => {
     return await apiCall(`${API_BASE_URLS.staff}/parts`, {
       method: 'POST',
@@ -628,6 +902,12 @@ export const staffAPI = {
     })
   },
 
+  /**
+   * Cập nhật thông tin phụ tùng
+   * @param {number} partId - ID của phụ tùng
+   * @param {object} partData - Dữ liệu cần cập nhật
+   * @returns {Promise<object>} Phụ tùng đã cập nhật
+   */
   updatePart: async (partId, partData) => {
     return await apiCall(`${API_BASE_URLS.staff}/parts/${partId}`, {
       method: 'PUT',
@@ -635,13 +915,22 @@ export const staffAPI = {
     })
   },
 
+  /**
+   * Xóa phụ tùng
+   * @param {number} partId - ID của phụ tùng
+   * @returns {Promise<object>} Kết quả xóa
+   */
   deletePart: async (partId) => {
     return await apiCall(`${API_BASE_URLS.staff}/parts/${partId}`, {
       method: 'DELETE'
     })
   },
 
-  // Request parts from inventory
+  /**
+   * Tạo yêu cầu phụ tùng từ kho
+   * @param {object} requestData - Thông tin yêu cầu
+   * @returns {Promise<object>} Yêu cầu đã tạo
+   */
   createPartRequest: async (requestData) => {
     return await apiCall(`${API_BASE_URLS.staff}/part-requests`, {
       method: 'POST',
@@ -649,12 +938,15 @@ export const staffAPI = {
     })
   },
 
+  /**
+   * Lấy danh sách yêu cầu phụ tùng
+   * @returns {Promise<Array>} Danh sách yêu cầu
+   */
   getPartRequests: async () => {
     return await apiCall(`${API_BASE_URLS.staff}/part-requests`)
   }
 }
 
-// Parts Inventory Service APIs (via gateway)
 export const partsInventoryAPI = {
   getInventory: () => {
     return apiCall(`${API_BASE_URLS.gateway}/inventory`)
@@ -701,17 +993,23 @@ export const partsInventoryAPI = {
   }
 }
 
-// Maintenance Service APIs - Service Orders & Workflow Management
 export const maintenanceAPI = {
-  // ==================== SERVICE ORDERS ====================
-  // Tạo service order từ appointment
+  /**
+   * Tạo phiếu dịch vụ từ lịch hẹn
+   * @param {number} appointmentId - ID của lịch hẹn
+   * @returns {Promise<object>} Service order đã tạo
+   */
   createServiceOrderFromAppointment: async (appointmentId) => {
     return await apiCall(`${API_BASE_URLS.maintenance}/service-orders/from-appointment/${appointmentId}`, {
       method: 'POST'
     })
   },
 
-  // Tạo service order trực tiếp
+  /**
+   * Tạo phiếu dịch vụ trực tiếp
+   * @param {object} serviceOrderData - Thông tin phiếu dịch vụ
+   * @returns {Promise<object>} Service order đã tạo
+   */
   createServiceOrder: async (serviceOrderData) => {
     return await apiCall(`${API_BASE_URLS.maintenance}/service-orders`, {
       method: 'POST',
@@ -719,12 +1017,20 @@ export const maintenanceAPI = {
     })
   },
 
-  // Lấy service order theo ID
+  /**
+   * Lấy thông tin chi tiết phiếu dịch vụ
+   * @param {number} orderId - ID của service order
+   * @returns {Promise<object>} Thông tin service order
+   */
   getServiceOrder: async (orderId) => {
     return await apiCall(`${API_BASE_URLS.maintenance}/service-orders/${orderId}`)
   },
 
-  // Lấy tất cả service orders hoặc theo status
+  /**
+   * Lấy danh sách phiếu dịch vụ (tất cả hoặc theo trạng thái)
+   * @param {string|null} status - Trạng thái cần lọc (queued, in_progress, completed, ...)
+   * @returns {Promise<Array>} Danh sách service orders
+   */
   getServiceOrders: async (status = null) => {
     const url = status 
       ? `${API_BASE_URLS.maintenance}/service-orders?status=${status}`
@@ -732,7 +1038,12 @@ export const maintenanceAPI = {
     return await apiCall(url)
   },
 
-  // Cập nhật trạng thái service order (queued, in_progress, completed, delayed)
+  /**
+   * Cập nhật trạng thái phiếu dịch vụ
+   * @param {number} orderId - ID của service order
+   * @param {string} status - Trạng thái mới (queued, in_progress, completed, delayed)
+   * @returns {Promise<object>} Service order đã cập nhật
+   */
   updateServiceOrderStatus: async (orderId, status) => {
     return await apiCall(`${API_BASE_URLS.maintenance}/service-orders/${orderId}/status`, {
       method: 'PUT',
@@ -740,9 +1051,13 @@ export const maintenanceAPI = {
     })
   },
 
-  // Phân công kỹ thuật viên
+  /**
+   * Phân công kỹ thuật viên cho phiếu dịch vụ
+   * @param {number} orderId - ID của service order
+   * @param {number} technicianId - ID của kỹ thuật viên
+   * @returns {Promise<object>} Service order đã phân công
+   */
   assignTechnician: async (orderId, technicianId) => {
-    // Đảm bảo technicianId là số hợp lệ
     const techId = typeof technicianId === 'number' ? technicianId : parseInt(technicianId)
     if (isNaN(techId) || techId <= 0) {
       throw new Error(`Invalid technician ID: ${technicianId}`)
@@ -760,9 +1075,7 @@ export const maintenanceAPI = {
       return response
     } catch (error) {
       console.error('[maintenanceAPI] assignTechnician error:', error)
-      // Extract error message from response if available
       if (error.message && error.message.includes('HTTP 400')) {
-        // Try to get error message from response body
         const errorMessage = error.response?.data || error.message || 'Lỗi phân công kỹ thuật viên'
         throw new Error(errorMessage)
       }
@@ -770,7 +1083,12 @@ export const maintenanceAPI = {
     }
   },
 
-  // Hoàn thành service order
+  /**
+   * Hoàn thành phiếu dịch vụ
+   * @param {number} orderId - ID của service order
+   * @param {object} completionData - Dữ liệu hoàn thành
+   * @returns {Promise<object>} Service order đã hoàn thành
+   */
   completeServiceOrder: async (orderId, completionData) => {
     return await apiCall(`${API_BASE_URLS.maintenance}/service-orders/${orderId}/complete`, {
       method: 'PUT',
@@ -778,7 +1096,12 @@ export const maintenanceAPI = {
     })
   },
 
-  // Cập nhật tổng tiền
+  /**
+   * Cập nhật tổng tiền của phiếu dịch vụ
+   * @param {number} orderId - ID của service order
+   * @param {number} totalAmount - Tổng tiền
+   * @returns {Promise<object>} Service order đã cập nhật
+   */
   updateServiceOrderAmount: async (orderId, totalAmount) => {
     return await apiCall(`${API_BASE_URLS.maintenance}/service-orders/${orderId}/amount`, {
       method: 'PUT',
@@ -786,68 +1109,98 @@ export const maintenanceAPI = {
     })
   },
 
-  // Lấy service orders của kỹ thuật viên
+  /**
+   * Lấy danh sách phiếu dịch vụ của kỹ thuật viên
+   * @param {number} technicianId - ID của kỹ thuật viên
+   * @returns {Promise<Array>} Danh sách service orders
+   */
   getServiceOrdersByTechnician: async (technicianId) => {
     return await apiCall(`${API_BASE_URLS.maintenance}/service-orders/technician/${technicianId}`)
   },
 
-  // ==================== APPOINTMENTS (Maintenance Service) ====================
-  // Xác nhận appointment
+  /**
+   * Xác nhận lịch hẹn (pending → confirmed)
+   * @param {number} appointmentId - ID của lịch hẹn
+   * @returns {Promise<object>} Lịch hẹn đã xác nhận
+   */
   confirmAppointment: async (appointmentId) => {
     return await apiCall(`${API_BASE_URLS.maintenance}/appointments/${appointmentId}/confirm`, {
       method: 'PUT'
     })
   },
 
-  // Hủy appointment
+  /**
+   * Hủy lịch hẹn
+   * @param {number} appointmentId - ID của lịch hẹn
+   * @returns {Promise<object>} Lịch hẹn đã hủy
+   */
   cancelAppointment: async (appointmentId) => {
     return await apiCall(`${API_BASE_URLS.maintenance}/appointments/${appointmentId}/cancel`, {
       method: 'PUT'
     })
   },
 
-  // Hoàn thành appointment
+  /**
+   * Hoàn thành lịch hẹn
+   * @param {number} appointmentId - ID của lịch hẹn
+   * @returns {Promise<object>} Lịch hẹn đã hoàn thành
+   */
   completeAppointment: async (appointmentId) => {
     return await apiCall(`${API_BASE_URLS.maintenance}/appointments/${appointmentId}/complete`, {
       method: 'PUT'
     })
   },
 
-  // Lấy appointments theo status
+  /**
+   * Lấy danh sách lịch hẹn theo trạng thái
+   * @param {string} status - Trạng thái cần lọc
+   * @returns {Promise<Array>} Danh sách lịch hẹn
+   */
   getAppointmentsByStatus: async (status) => {
     return await apiCall(`${API_BASE_URLS.maintenance}/appointments/status/${status}`)
   },
 
-  // Xác nhận appointment (pending → confirmed)
-  confirmAppointment: async (appointmentId) => {
-    return await apiCall(`${API_BASE_URLS.maintenance}/appointments/${appointmentId}/confirm`, {
-      method: 'PUT'
-    })
-  },
-
-  // Tiếp nhận appointment và tạo service order (confirmed → received + tạo service order)
+  /**
+   * Tiếp nhận lịch hẹn và tạo phiếu dịch vụ (confirmed → received + tạo service order)
+   * @param {number} appointmentId - ID của lịch hẹn
+   * @returns {Promise<object>} Lịch hẹn đã tiếp nhận và service order đã tạo
+   */
   receiveAppointment: async (appointmentId) => {
     return await apiCall(`${API_BASE_URLS.maintenance}/appointments/${appointmentId}/receive`, {
       method: 'PUT'
     })
   },
 
-  // ==================== TECHNICIANS (Maintenance Service) ====================
-  // Lấy danh sách technicians từ Maintenance Service (gọi Staff Service nội bộ)
+  /**
+   * Lấy danh sách kỹ thuật viên từ Maintenance Service
+   * @returns {Promise<Array>} Danh sách kỹ thuật viên
+   */
   getTechnicians: async () => {
     return await apiCall(`${API_BASE_URLS.maintenance}/technicians`)
   },
 
-  // Lấy technician theo ID
+  /**
+   * Lấy thông tin chi tiết kỹ thuật viên
+   * @param {number} technicianId - ID của kỹ thuật viên
+   * @returns {Promise<object>} Thông tin kỹ thuật viên
+   */
   getTechnician: async (technicianId) => {
     return await apiCall(`${API_BASE_URLS.maintenance}/technicians/${technicianId}`)
   },
 
-  // ==================== STAFF RECORDS (Maintenance DB) ====================
+  /**
+   * Lấy danh sách bản ghi nhân viên từ Maintenance Service
+   * @returns {Promise<Array>} Danh sách staff records
+   */
   getStaffRecords: async () => {
     return await apiCall(`${API_BASE_URLS.maintenance}/staffs`)
   },
 
+  /**
+   * Lấy bản ghi nhân viên theo user ID
+   * @param {number} userId - ID của user
+   * @returns {Promise<object>} Thông tin staff record
+   */
   getStaffRecordByUserId: async (userId) => {
     const id = typeof userId === 'number' ? userId : parseInt(userId, 10)
     if (Number.isNaN(id) || id <= 0) {
@@ -856,13 +1209,21 @@ export const maintenanceAPI = {
     return await apiCall(`${API_BASE_URLS.maintenance}/staffs/user/${id}`)
   },
 
-  // ==================== SERVICE CHECKLISTS (Maintenance Service) ====================
-  // Lấy checklist của service order
+  /**
+   * Lấy checklist của phiếu dịch vụ
+   * @param {number} orderId - ID của service order
+   * @returns {Promise<Array>} Danh sách checklist items
+   */
   getServiceOrderChecklist: async (orderId) => {
     return await apiCall(`${API_BASE_URLS.maintenance}/service-orders/${orderId}/checklist`)
   },
 
-  // Tạo checklist cho service order
+  /**
+   * Tạo checklist cho phiếu dịch vụ
+   * @param {number} orderId - ID của service order
+   * @param {Array} items - Danh sách các item checklist
+   * @returns {Promise<object>} Checklist đã tạo
+   */
   createServiceOrderChecklist: async (orderId, items) => {
     return await apiCall(`${API_BASE_URLS.maintenance}/service-orders/${orderId}/checklist`, {
       method: 'POST',
@@ -870,7 +1231,14 @@ export const maintenanceAPI = {
     })
   },
 
-  // Đánh dấu hoàn thành checklist item
+  /**
+   * Đánh dấu hoàn thành checklist item
+   * @param {number} orderId - ID của service order
+   * @param {number} checklistId - ID của checklist item
+   * @param {string} notes - Ghi chú
+   * @param {number} completedBy - ID của người hoàn thành
+   * @returns {Promise<object>} Checklist item đã cập nhật
+   */
   completeChecklistItem: async (orderId, checklistId, notes, completedBy) => {
     return await apiCall(`${API_BASE_URLS.maintenance}/service-orders/${orderId}/checklist/${checklistId}/complete`, {
       method: 'PUT',
@@ -878,7 +1246,14 @@ export const maintenanceAPI = {
     })
   },
 
-  // Cập nhật checklist item
+  /**
+   * Cập nhật checklist item
+   * @param {number} orderId - ID của service order
+   * @param {number} checklistId - ID của checklist item
+   * @param {string} itemName - Tên item
+   * @param {string} notes - Ghi chú
+   * @returns {Promise<object>} Checklist item đã cập nhật
+   */
   updateChecklistItem: async (orderId, checklistId, itemName, notes) => {
     return await apiCall(`${API_BASE_URLS.maintenance}/service-orders/${orderId}/checklist/${checklistId}`, {
       method: 'PUT',
@@ -886,7 +1261,14 @@ export const maintenanceAPI = {
     })
   },
 
-  // Cập nhật checklist item status (bao gồm isCompleted) - sử dụng direct controller
+  /**
+   * Cập nhật trạng thái checklist item (bao gồm isCompleted)
+   * @param {number} checklistId - ID của checklist item
+   * @param {boolean} isCompleted - Đã hoàn thành hay chưa
+   * @param {string} notes - Ghi chú
+   * @param {number} completedBy - ID của người hoàn thành
+   * @returns {Promise<object>} Checklist item đã cập nhật
+   */
   updateChecklistItemStatus: async (checklistId, isCompleted, notes, completedBy) => {
     return await apiCall(`${API_BASE_URLS.maintenance}/service-checklists/${checklistId}`, {
       method: 'PUT',
